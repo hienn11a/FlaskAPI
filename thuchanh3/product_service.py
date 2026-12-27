@@ -1,3 +1,4 @@
+
 from flask import Flask, request, jsonify
 import sqlite3
 import requests
@@ -25,11 +26,25 @@ def init_database():
         name VARCHAR(255) NOT NULL,
         description TEXT,
         price DECIMAL(10, 2) NOT NULL,
+        cost DECIMAL(10, 2) NOT NULL DEFAULT 0,
         quantity INTEGER NOT NULL,
         created_at TIMESTAMP NOT NULL,
         updated_at TIMESTAMP NOT NULL
     )
     """)
+
+    # Them cot cost neu database cu chua co cot nay
+    columns = conn.execute(
+        "PRAGMA table_info(products)"
+    ).fetchall()
+
+    column_names = [column["name"] for column in columns]
+
+    if "cost" not in column_names:
+        conn.execute("""
+            ALTER TABLE products
+            ADD COLUMN cost DECIMAL(10, 2) NOT NULL DEFAULT 0
+        """)
 
     conn.commit()
     conn.close()
@@ -73,6 +88,7 @@ def product_to_dict(product):
         "name": product["name"],
         "description": product["description"],
         "price": float(product["price"]),
+        "cost": float(product["cost"]),
         "quantity": product["quantity"],
         "created_at": product["created_at"],
         "updated_at": product["updated_at"]
@@ -84,9 +100,7 @@ def get_products():
     ok, message = check_token()
 
     if not ok:
-        return jsonify({
-            "message": message
-        }), 401
+        return jsonify({"message": message}), 401
 
     conn = get_db()
 
@@ -109,9 +123,7 @@ def get_product(product_id):
     ok, message = check_token()
 
     if not ok:
-        return jsonify({
-            "message": message
-        }), 401
+        return jsonify({"message": message}), 401
 
     conn = get_db()
 
@@ -135,9 +147,7 @@ def create_product():
     ok, message = check_token()
 
     if not ok:
-        return jsonify({
-            "message": message
-        }), 401
+        return jsonify({"message": message}), 401
 
     data = request.get_json()
 
@@ -149,24 +159,26 @@ def create_product():
     name = data.get("name")
     description = data.get("description", "")
     price = data.get("price")
+    cost = data.get("cost")
     quantity = data.get("quantity")
 
-    if not name or price is None or quantity is None:
+    if name is None or not str(name).strip() or price is None or cost is None or quantity is None:
         return jsonify({
             "message": "Thieu thong tin san pham"
         }), 400
 
     try:
         price = float(price)
+        cost = float(cost)
         quantity = int(quantity)
     except (ValueError, TypeError):
         return jsonify({
-            "message": "price phai la so va quantity phai la so nguyen"
+            "message": "price, cost phai la so va quantity phai la so nguyen"
         }), 400
 
-    if price < 0 or quantity < 0:
+    if price < 0 or cost < 0 or quantity < 0:
         return jsonify({
-            "message": "Gia va so luong khong duoc am"
+            "message": "Gia, gia von va so luong khong duoc am"
         }), 400
 
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -175,12 +187,13 @@ def create_product():
 
     cursor = conn.execute("""
         INSERT INTO products
-        (name, description, price, quantity, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?)
+        (name, description, price, cost, quantity, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
     """, (
         name,
         description,
         price,
+        cost,
         quantity,
         now,
         now
@@ -205,9 +218,7 @@ def update_product(product_id):
     ok, message = check_token()
 
     if not ok:
-        return jsonify({
-            "message": message
-        }), 401
+        return jsonify({"message": message}), 401
 
     data = request.get_json()
 
@@ -233,23 +244,25 @@ def update_product(product_id):
     name = data.get("name", old_product["name"])
     description = data.get("description", old_product["description"])
     price = data.get("price", old_product["price"])
+    cost = data.get("cost", old_product["cost"])
     quantity = data.get("quantity", old_product["quantity"])
 
     try:
         price = float(price)
+        cost = float(cost)
         quantity = int(quantity)
     except (ValueError, TypeError):
         conn.close()
 
         return jsonify({
-            "message": "price phai la so va quantity phai la so nguyen"
+            "message": "price, cost phai la so va quantity phai la so nguyen"
         }), 400
 
-    if price < 0 or quantity < 0:
+    if price < 0 or cost < 0 or quantity < 0:
         conn.close()
 
         return jsonify({
-            "message": "Gia va so luong khong duoc am"
+            "message": "Gia, gia von va so luong khong duoc am"
         }), 400
 
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -259,6 +272,7 @@ def update_product(product_id):
         SET name = ?,
             description = ?,
             price = ?,
+            cost = ?,
             quantity = ?,
             updated_at = ?
         WHERE id = ?
@@ -266,6 +280,7 @@ def update_product(product_id):
         name,
         description,
         price,
+        cost,
         quantity,
         now,
         product_id
@@ -288,9 +303,7 @@ def delete_product(product_id):
     ok, message = check_token()
 
     if not ok:
-        return jsonify({
-            "message": message
-        }), 401
+        return jsonify({"message": message}), 401
 
     conn = get_db()
 
@@ -321,6 +334,7 @@ def delete_product(product_id):
 
 if __name__ == "__main__":
     init_database()
+
     app.run(
         host="127.0.0.1",
         port=PORT,

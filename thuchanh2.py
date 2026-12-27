@@ -95,6 +95,9 @@ def login():
     user_name = data.get("userName")
     password = data.get("password")
 
+    import hashlib
+    password = hashlib.md5(password.encode()).hexdigest() if password else ""
+
     if not user_name or not password:
         return jsonify({
             "message": "Thieu userName hoac password"

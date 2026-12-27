@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Góc Nhỏ · Bài thực hành 6</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1080px;padding:0 5% 60px;background:#f5f5ef;color:#193a33;font:16px/1.5 system-ui}
+header,.row{display:flex;align-items:center;gap:16px;flex-wrap:wrap}header{padding:22px 0;border-bottom:1px solid #ced7ca}
+strong{margin-right:auto;font-size:22px}a{color:#14675c;font-weight:600}h1{letter-spacing:-1px;margin-bottom:14px}
+section,article{background:white;border:1px solid #dce3dc;border-radius:16px;padding:20px;overflow:auto}
+section{margin:18px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:12px}
+input,button{font:inherit;padding:9px 12px;border:1px solid #bccbc1;border-radius:9px;max-width:100%}
+input{display:block;margin-top:6px}input[type=number]{width:100%}button{background:#145d50;color:white;cursor:pointer;border:none}
+button:hover{background:#103e36}.row{align-items:end}small{color:#58736b}p{margin:8px 0 16px}
+table{border-collapse:collapse;width:100%;white-space:nowrap}th,td{text-align:left;padding:12px 10px;border-bottom:1px solid #e6ebe5}
+th{font-size:14px;color:#547169}.notice{padding:14px;background:#ffe6ac;border-radius:10px;margin-top:14px}
+</style>
+<header><strong>Góc Nhỏ</strong>
+{% if session.token %}<a href="/">Bán hàng</a><a href="/reports">Báo cáo</a>
+<form action="/logout" method="post"><button>Đăng xuất</button></form>{% endif %}</header>
+{% for msg in get_flashed_messages() %}<div role="alert" class="notice">{{msg}}</div>{% endfor %}
+{% if error %}<section>{{error}} <a href="/">Thử lại</a></section>
+{% elif not session.token %}
+<h1>Đăng nhập bán hàng</h1>
+<section><form class="row" method="post" action="/login">
+<label>Tài khoản<input name="username" required autocomplete="username"></label>
+<label>Mật khẩu<input name="password" type="password" required autocomplete="current-password"></label>
+<button>Đăng nhập</button></form></section>
+{% elif products is defined %}
+<h1>Tạo đơn hàng</h1>
+<form method="post" action="/checkout" id="cart">
+<div class="grid">{% for p in products %}
+<article><small>Mã #{{p.id}} · Còn {{p.quantity}}</small>
+<h3>{{p.name}}</h3><p>{{p.price|money}}</p>
+<label>Số lượng<input type="number" name="qty_{{p.id}}" min="0" max="{{p.quantity}}" value="0" data-price="{{p.price}}" required {{'disabled' if not p.quantity}}></label></article>
+{% else %}Chưa có sản phẩm.{% endfor %}</div>
+<section class="row"><label>Tên khách hàng<input name="name" required></label>
+<label>Email<input name="email" type="email" required></label>
+<strong id="total" aria-live="polite">0 ₫</strong><button>Đặt hàng</button></section></form>
+<h2 id="orders">Đơn hàng</h2>
+<p>Chỉ xác nhận khi đã thanh toán và giao hàng thành công.</p>
+<section><table><tr><th>Đơn</th><th>Khách hàng</th><th>Tổng tiền</th><th>Trạng thái</th><th>Thao tác</th></tr>
+{% for o in orders %}<tr><td>#{{o.id}}</td><td>{{o.customer_name}}<br><small>{{o.customer_email}}</small></td><td>{{o.total_amount|money}}</td>
+<td>{{{'pending':'Chờ xử lý','completed':'Hoàn tất','cancelled':'Đã hủy'}[o.status]}}</td>
+<td>{% if o.status != 'cancelled' %}<form action="/complete/{{o.id}}" method="post"><button>{{'Xác nhận hoàn tất' if o.status == 'pending' else 'Tạo lại báo cáo'}}</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="5">Chưa có đơn hàng.</td></tr>{% endfor %}</table></section>
+<script>
+const cart=document.querySelector('#cart')
+function update(){
+ const sum=Array.from(cart.querySelectorAll('[data-price]')).reduce((s,i)=>s+i.value*i.dataset.price,0)
+ document.querySelector('#total').textContent=sum.toLocaleString('vi-VN',{maximumFractionDigits:2})+' ₫'
+}
+cart.addEventListener('input',update)
+window.addEventListener('pageshow',update)
+</script>
+{% else %}
+<h1>Thống kê bán hàng</h1>
+{% macro product_table(title, rows, by_order=false) %}
+<section><h2>{{title}}</h2><table><tr><th>{{'Đơn hàng' if by_order else 'Sản phẩm'}}</th><th>Đã bán</th><th>Doanh thu</th><th>Giá vốn</th><th>Lợi nhuận</th></tr>
+{% for r in rows %}<tr><td>{% if by_order %}<a href="?order={{order_numbers[r.order_report_id]}}">#{{order_numbers[r.order_report_id]}}</a>
+{% else %}<a href="?product={{r.product_id}}">{{r.product_name or 'Mã #' ~ r.product_id}}</a>{% endif %}</td>
+<td>{{r.total_sold}}</td><td>{{r.revenue|money}}</td><td>{{r.cost|money}}</td><td>{{r.profit|money}}</td></tr>
+{% else %}<tr><td colspan="5">Chưa có dữ liệu.</td></tr>{% endfor %}</table></section>
+{% endmacro %}
+{% if detail or pid %}<a href="/reports">← Tất cả báo cáo</a>{% endif %}
+{% if detail %}{{product_table('Chi tiết đơn #' ~ detail.order_id, detail.products)}}{% endif %}
+{{product_table('Tổng hợp sản phẩm', totals)}}
+{% if pid %}{{product_table('Các đơn chứa sản phẩm #' ~ pid, lines, true)}}{% endif %}
+<section><h2>Đơn đã hoàn tất có báo cáo</h2><table><tr><th>Đơn hàng</th><th>Doanh thu</th><th>Giá vốn</th><th>Lợi nhuận</th></tr>
+{% for r in reports %}<tr><td><a href="?order={{r.order_id}}">#{{r.order_id}}</a></td><td>{{r.total_revenue|money}}</td><td>{{r.total_cost|money}}</td><td>{{r.total_profit|money}}</td></tr>{% endfor %}
+<tr><th>Tổng</th>{% for key in ['total_revenue','total_cost','total_profit'] %}<th>{{reports|sum(attribute=key)|money}}</th>{% endfor %}</tr></table></section>
+{% endif %}
+</html>
